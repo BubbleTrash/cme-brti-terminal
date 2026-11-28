@@ -408,4 +408,107 @@
           <div>
             <div class="card-kicker">AGGREGATED MULTI-VENUE SUPPORT</div>
             <h2 class="card-title">10-Level Bid Depth</h2>
+      </div>
+          <div class="mono imb-pill" id="l5-imb-pill">L5 IMB 0.0%</div>
+        </div>
+
+        <div class="bid-depth-list mono" id="bid-depth-bars"></div>
+        <div class="inspect-strip mono" id="bid-depth-detail">Tap any bid level (L1&ndash;L10) to inspect notional USD &amp; venue share</div>
+      </section>
+
+      <!-- 12. CONSTITUENT EXCHANGE BID BOOK LIST -->
+      <section class="card" id="card-exchanges">
+        <div class="card-head">
+          <div>
+            <div class="card-kicker">CME CF CONSTITUENT VENUES</div>
+            <h2 class="card-title">Constituent Exchange Books</h2>
+          </div>
+          <select id="exchange-sort" class="select-xs mono" aria-label="Sort constituent exchanges">
+            <option value="bid">Sort: Best Bid</option>
+            <option value="depth">Sort: Depth</option>
+            <option value="weight">Sort: Weight</option>
+            <option value="spread">Sort: Spread</option>
+            <option value="latency">Sort: Latency</option>
+          </select>
+        </div>
+
+        <div class="venue-list mono" id="exchange-list"></div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- FLOATING QUANT AI CHAT BUTTON -->
+  <button type="button" class="fab-ai" id="fab-ai" aria-label="Open Quant AI Chat">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12 2L14.8 8.2L21 11L14.8 13.8L12 20L9.2 13.8L3 11L9.2 8.2L12 2Z"/>
+    </svg>
+    <span>Quant AI</span>
+  </button>
+
+  <!-- QUANT AI DRAWER (GEMINI BACKED + LIVE TELEMETRY) -->
+  <div class="modal-backdrop hidden" id="drawer-ai-backdrop">
+    <aside class="ai-drawer" id="drawer-ai" role="dialog" aria-modal="true" aria-label="Quant AI Desk">
+      <div class="drawer-head">
+        <div>
+          <div class="card-kicker">GEMINI LIVE TELEMETRY ANALYST</div>
+          <h3 class="card-title">Quant AI Desk</h3>
+        </div>
+        <div class="drawer-head-btns">
+          <button type="button" class="btn-ghost-xs" id="btn-ai-key">API Key</button>
+          <button type="button" class="btn-close" id="btn-ai-close" aria-label="Close AI Drawer">&times;</button>
+        </div>
+      </div>
+
+      <div class="ai-key-bar hidden" id="ai-key-bar">
+        <input type="password" id="input-gemini-key" placeholder="Paste Google Gemini API key (stored locally)">
+        <button type="button" class="btn-accent-xs" id="btn-save-gemini-key">Save</button>
+      </div>
+
+      <div class="ai-telemetry-chip mono" id="ai-ctx-strip">Context: syncing telemetry...</div>
+
+      <div class="ai-chips" id="ai-quick-chips">
+        <button type="button" data-q="Analyze current market regime, Hurst exponent, and 120s vs 15s directional confluence.">Regime &amp; Bias</button>
+        <button type="button" data-q="Evaluate the 15-minute Carbon 4 projection versus BRTI-2M TWAP and upcoming quarter-hour mark.">15m Settlement Play</button>
+        <button type="button" data-q="Audit my current Delta & Hedge Ratio position and advise if rebalancing is needed.">Hedge Check</button>
+        <button type="button" data-q="Summarize order book L5 imbalance, bid support walls, and cross-venue spread divergence.">Liquidity Walls</button>
+      </div>
+
+      <div class="ai-messages" id="ai-messages"></div>
+
+      <form class="ai-composer" id="ai-form">
+        <input type="text" id="ai-input" placeholder="Ask Quant AI with live BRTI telemetry..." autocomplete="off">
+        <button type="submit" class="btn-accent" id="ai-send">Send</button>
+      </form>
+    </aside>
+  </div>
+
+  <!-- GENERIC INSTITUTIONAL MODAL SHEET -->
+  <div class="modal-backdrop hidden" id="modal-backdrop">
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-head">
+        <div>
+          <div class="card-kicker" id="modal-kicker">INSPECTOR</div>
+          <h3 class="card-title" id="modal-title">Details</h3>
+        </div>
+        <button type="button" class="btn-close" id="modal-close" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+      <div class="modal-foot" id="modal-foot"></div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module">
+    const showErr = (tag, msg) => {
+      const el = document.getElementById('staleness-text');
+      if (el) el.textContent = tag + ': ' + msg;
+    };
+    window.addEventListener('error', (e) => showErr('JS ERR', (e.message || 'Unknown') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')));
+    window.addEventListener('unhandledrejection', (e) => showErr('BOOT ERR', e.reason?.message || String(e.reason)));
+    import('./js/app.js').catch((err) => showErr('LOAD ERR', err?.message || String(err)));
+  </script>
+</body>
+</html>      
   
