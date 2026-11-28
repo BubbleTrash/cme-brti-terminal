@@ -340,10 +340,7 @@ export class FeedManager {
       }
       return;
     }
-        }
-      }
-      return;
-    }
+    if (v.id === 'gemini') {
     if (v.id === 'gemini') {
       if (msg.type === 'heartbeat') { this.markMsg(v); return; }
       if (msg.type === 'update' && Array.isArray(msg.events)) {
