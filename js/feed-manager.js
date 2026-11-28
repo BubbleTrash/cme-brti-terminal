@@ -325,9 +325,21 @@ export class FeedManager {
       if (msg.channel === 'book' && Array.isArray(msg.data)) {
         for (const d of msg.data) {
           if (msg.type === 'snapshot') { v.bidMap.clear(); v.askMap.clear(); }
-          for (const b of d.bids || []) { if (b.qty <= 0) v.bidMap.delete(+b.price); else v.bidMap.set(+b.price, +b.qty); }
-          for (const a of d.asks || []) { if (a.qty <= 0) v.askMap.delete(+a.price); else v.askMap.set(+a.price, +a.qty); }
+          for (const b of d.bids || []) {
+            const p = +b.price, q = +b.qty;
+            if (q <= 0) v.bidMap.delete(p);
+            else { v.bidMap.set(p, q); for (const ap of v.askMap.keys()) if (ap <= p) v.askMap.delete(ap); }
+          }
+          for (const a of d.asks || []) {
+            const p = +a.price, q = +a.qty;
+            if (q <= 0) v.askMap.delete(p);
+            else { v.askMap.set(p, q); for (const bp of v.bidMap.keys()) if (bp >= p) v.bidMap.delete(bp); }
+          }
           this.markMsg(v, d.timestamp ? Date.parse(d.timestamp) : 0);
+        }
+      }
+      return;
+    }
         }
       }
       return;
