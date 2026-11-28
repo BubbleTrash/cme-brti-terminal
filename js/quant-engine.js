@@ -427,4 +427,81 @@ export class SelfLearningEngine {
       `L5 Imbalance: ${(ctx.imbalance * 100).toFixed(1)}% | Spread: ${ctx.spreadBps.toFixed(2)} bps | Lead-Lag: ${ctx.leadLagBps.toFixed(2)} bps`,
       ``,
       `## Learned Parameters (${this.locked ? 'LOCKED' : this.autoApply ? 'AUTO-APPLY' : 'MANUAL'})`,
-      `- OFI ${(w.ofi * 100).toFixed(1)}% | Momentum ${(w.momentum * 100).toFixed(1)}% | MeanRev ${(w.meanRev * 100).toF
+      `- OFI ${(w.ofi * 100).toFixed(1)}% | Momentum ${(w.momentum * 100).toFixed(1)}% | MeanRev ${(w.meanRev * 100).toFixed(1)}% | LeadLag ${(w.leadLag * 100).toFixed(1)}%`,
+      `- Shrinkage λ=${this.shrinkage.toFixed(3)} | Micro Bias=$${this.bias15.toFixed(2)}`,
+      ``,
+      `## Realized Rolling Telemetry`,
+      `- +15s Micro: Hit=${st.p15All.hitRate ?? 'N/A'}%, MAE=$${st.p15All.mae?.toFixed(2) ?? 'N/A'} (N=${st.p15All.n})`,
+      `- +120s Macro: Hit=${st.p120.hitRate ?? 'N/A'}%, MAE=$${st.p120.mae?.toFixed(2) ?? 'N/A'} (N=${st.p120.n})`,
+      `- Radar: Precision=${st.radar.hitRate ?? 'N/A'}% (N=${st.radar.n}), Current Z=${ctx.radarZ}σ (${ctx.radarLevel})`,
+      ``,
+      `## Optimization Task`,
+      `1. Diagnose regime-specific alpha decay across +15s, +120s, and +15m horizons under H=${ctx.hurst.toFixed(3)}.`,
+      `2. Propose updated normalized weights [ofi, momentum, meanRev, leadLag] and shrinkage λ minimizing MAE.`,
+      `3. Specify quarter-hour (:00/:15/:30/:45 ET) settlement drift guards and optimal Big Move Radar σ thresholds.`
+    ].join('\n');
+  }
+}
+
+// 7. Black-Scholes Delta & True Live-Futures Minimum-Variance Hedge Ratio h*
+export function computeDeltaHedge(cfg, spot, history, liveFuturesPx = null) {
+  const S = Math.max(spot || 95000, 1);
+  const sideSign = cfg.direction === 'LONG' ? 1 : -1;
+  let unitDelta = 1.0, gamma = 0, vega = 0;
+
+  if (cfg.instrument === 'CALL' || cfg.instrument === 'PUT') {
+    const K = Math.max(Number(cfg.strike) || S, 1);
+    const T = Math.max(Number(cfg.dte) || 7, 0.05) / 365;
+    const sigma = clamp((Number(cfg.iv) || 58) / 100, 0.05, 3.0);
+    const r = 0.045, sqrtT = Math.sqrt(T);
+    const d1 = (Math.log(S / K) + (r + 0.5 * sigma * sigma) * T) / (sigma * sqrtT);
+    unitDelta = cfg.instrument === 'CALL' ? normCdf(d1) : normCdf(d1) - 1;
+    gamma = normPdf(d1) / (S * sigma * sqrtT);
+    vega = (S * normPdf(d1) * sqrtT) / 100;
+  }
+
+  const posDeltaBtc = sideSign * cfg.sizeBtc * unitDelta;
+  let hStar = 0.985, futuresSource = 'BASIS PROXY';
+  const latestFut = (Number.isFinite(liveFuturesPx) && liveFuturesPx > 0) ? liveFuturesPx : history[history.length - 1]?.futuresPx ?? null;
+  const basisBps = latestFut ? ((latestFut - S) / S) * 10000 : 0;
+
+  if (history.length >= 25) {
+    const win = history.slice(-120);
+    const dSLive = [], dFLive = [];
+    for (let i = 1; i < win.length; i++) {
+      if (win[i].futuresPx > 0 && win[i - 1].futuresPx > 0) {
+        dSLive.push((win[i].brti - win[i - 1].brti) / win[i - 1].brti);
+        dFLive.push((win[i].futuresPx - win[i - 1].futuresPx) / win[i - 1].futuresPx);
+      }
+    }
+    let dS = dSLive, dF = dFLive;
+    if (dSLive.length >= 20) {
+      futuresSource = 'LIVE PF_XBTUSD';
+    } else {
+      dS = []; dF = [];
+      for (let i = 1; i < win.length; i++) {
+        const ds = (win[i].brti - win[i - 1].brti) / win[i - 1].brti;
+        const basisStep = ((win[i].imbalance - win[i - 1].imbalance) * 0.000045) + ((win[i].spreadBps - win[i - 1].spreadBps) * 0.00001);
+        dS.push(ds); dF.push(ds * 1.015 + basisStep);
+      }
+    }
+    const mS = mean(dS), mF = mean(dF);
+    let cov = 0, varF = 0;
+    for (let i = 0; i < dS.length; i++) { cov += (dS[i] - mS) * (dF[i] - mF); varF += (dF[i] - mF) ** 2; }
+    if (varF > 1e-12) {
+      const wSample = Math.min(1, dS.length / 60);
+      hStar = clamp(wSample * (cov / varF) + (1 - wSample) * 0.99, 0.78, 1.12);
+    }
+  }
+
+  const cSize = CONTRACT_SIZES[cfg.contract] || 0.1;
+  const optContracts = Math.round((-posDeltaBtc * hStar) / cSize);
+  const residualDeltaBtc = posDeltaBtc + cfg.activeContracts * cSize;
+  const residualPct = residualDeltaBtc / Math.max(Math.abs(posDeltaBtc), 0.05);
+
+  return {
+    unitDelta: sideSign * unitDelta, gamma, vega, posDeltaBtc, hStar, basisBps, futuresSource,
+    contractSize: cSize, optContracts, activeContracts: cfg.activeContracts,
+    residualDeltaBtc, residualPct, withinTol: Math.abs(residualPct) <= cfg.tolerance
+  };
+}
