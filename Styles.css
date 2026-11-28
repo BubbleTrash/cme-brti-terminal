@@ -1,0 +1,90 @@
+:root {
+  --bg: #0B1018;
+  --bg-elev: #101724;
+  --bg-card: #121A28;
+  --bg-inset: #0D1420;
+  --border: rgba(148, 163, 184, 0.14);
+  --border-strong: rgba(148, 163, 184, 0.26);
+  --text: #E6EDF7;
+  --text-soft: #9BB0C9;
+  --text-muted: #64778F;
+
+  --cyan: #38BDF8;
+  --cyan-dim: rgba(56, 189, 248, 0.16);
+  --emerald: #10B981;
+  --emerald-dim: rgba(16, 185, 129, 0.16);
+  --rose: #F43F5E;
+  --rose-dim: rgba(244, 63, 94, 0.16);
+  --gold: #F59E0B;
+  --gold-dim: rgba(245, 158, 11, 0.16);
+  --indigo: #818CF8;
+  --indigo-dim: rgba(129, 140, 248, 0.16);
+
+  --glow-mult: 0.85;
+  --glow-blur: 18px;
+  --glow-border-boost: 0.26;
+  --radius: 14px;
+  --mono: 'SF Mono', 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
+}
+
+body[data-glow-level="off"]      { --glow-mult: 0;    --glow-blur: 0px;  --glow-border-boost: 0; }
+body[data-glow-level="subtle"]   { --glow-mult: 0.45; --glow-blur: 11px; --glow-border-boost: 0.14; }
+body[data-glow-level="standard"] { --glow-mult: 0.85; --glow-blur: 18px; --glow-border-boost: 0.26; }
+body[data-glow-level="vivid"]    { --glow-mult: 1.35; --glow-blur: 26px; --glow-border-boost: 0.44; }
+
+*, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.35;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior-y: none;
+}
+
+body {
+  margin: 0;
+  background: radial-gradient(circle at 50% -120px, rgba(56, 189, 248, 0.08), transparent 46%), var(--bg);
+  min-height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(84px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+  overflow-x: hidden;
+}
+
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.hidden { display: none !important; }
+.up { color: var(--emerald) !important; }
+.dn { color: var(--rose) !important; }
+.cyan-txt { color: var(--cyan) !important; }
+.gold-txt { color: var(--gold) !important; }
+.muted { color: var(--text-muted); }
+
+#app-shell { width: 100%; max-width: 560px; margin: 0 auto; padding: 10px 10px 24px; }
+#terminal-stack { display: flex; flex-direction: column; gap: 10px; }
+
+.card {
+  background: linear-gradient(180deg, rgba(20, 29, 44, 0.96), rgba(14, 21, 33, 0.98));
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px;
+  position: relative;
+  transition: border-color 0.35s ease, box-shadow 0.35s ease, opacity 0.35s ease, transform 0.3s ease;
+}
+
+body.is-reconnecting .card:not(.telemetry-card) { opacity: 0.78; transform: scale(0.996); }
+body.is-reconnecting .hero-price { animation: pulseSoft 1.15s ease-in-out infinite; }
+@keyframes pulseSoft { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+
+/* Prediction Certainty Glow */
+.glow-card {
+  --cert-intensity: 0.35;
+  --glow-rgb: 56, 189, 248;
+  border-color: rgba(var(--glow-rgb), calc(0.14 + var(--cert-intensity) * var(--glow-border-boost)));
+  box-shadow:
+    0 0 calc(var(--glow-blur) * var(--cert-intensity)) rgba(var(--glow-rgb), calc(0.24 * var(--cert-intensity) * var(--glow-mult))),
+    inset 0 1px 0 rgba(var(--glow-rgb), calc(0.18 * var(--cert-intensity) * var(--glow-mult)));
+}
+.glow-card[data-glow-dir="up"]      { --glow-rgb: 16, 185, 129; }
+.glow-card[data-glow-
