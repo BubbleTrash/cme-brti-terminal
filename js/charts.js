@@ -14,19 +14,24 @@ export const fmtUsd = (p, dec = 2) =>
 
 function setupCanvas(canvas, cssHeight) {
   const w = Math.max(260, Math.floor(canvas.parentElement?.clientWidth || canvas.clientWidth || 340));
-  const h = cssHeight || Number(canvas.getAttribute('height')) || 210;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-    canvas.style.height = `${h}px`;
+  if (!canvas.dataset.cssH) {
+    canvas.dataset.cssH = String(cssHeight || Number(canvas.getAttribute('height')) || 210);
   }
+  const h = cssHeight || Number(canvas.dataset.cssH);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const targetW = Math.round(w * dpr);
+  const targetH = Math.round(h * dpr);
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
+  canvas.style.width = `${w}px`;
+  canvas.style.height = `${h}px`;
   const ctx = canvas.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
   return { ctx, w, h };
 }
-
 function drawRoundedRect(ctx, x, y, w, h, r) {
   if (typeof ctx.roundRect === 'function') {
     ctx.beginPath(); ctx.roundRect(x, y, w, h, r); return;
