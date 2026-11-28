@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="CME BRTI">
+  <meta name="theme-color" content="#0B1018">
+  <meta name="format-detection" content="telephone=no">
+  <title>CME BRTI Terminal</title>
+
+  <link rel="manifest" href="./manifest.json">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body data-glow-level="standard">
+  <div id="app-shell">
+    <main id="terminal-stack" aria-label="CME BRTI Terminal">
+
+      <!-- 1. QUANT REGIME TELEMETRY STRIP -->
+      <section class="card telemetry-card" id="card-telemetry">
+        <div class="telemetry-top">
+          <div class="brand-price">
+            <div class="brand-row">
+              <span class="brand-dot" id="hdr-dot"></span>
+              <span class="brand-title">CME CF BRTI</span>
+              <span class="pill-xs muted" id="hdr-venues">0/4 SYNC</span>
+              <span class="pill-xs gold hidden" id="hdr-cf-badge">CF KEY</span>
+            </div>
+            <div class="price-row">
+              <span class="hero-price mono" id="hdr-brti">--,--.--</span>
+              <span class="hero-delta mono" id="hdr-delta">+0.00 (0.00%)</span>
+            </div>
+          </div>
+          <div class="regime-col">
+            <span class="regime-badge" id="regime-badge">CALIBRATING</span>
+            <div class="hurst-line mono">
+              <span class="lbl">HURST H</span>
+              <strong id="hurst-val">0.500</strong>
+              <span class="muted" id="hurst-hint">RANDOM WALK</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="staleness-banner" id="staleness-banner" role="status" aria-live="polite">
+          <span class="banner-dot"></span>
+          <span id="staleness-text">Connecting multi-exchange WebSockets...</span>
+          <button class="btn-inline hidden" id="btn-force-reconnect" type="button">RECONNECT</button>
+        </div>
+
+        <div class="glow-strip">
+          <span class="strip-label">CERTAINTY GLOW</span>
+          <div class="seg-group" id="glow-selector" role="group" aria-label="Prediction Certainty Glow">
+            <button type="button" class="seg-btn" data-glow="off">Off</button>
+            <button type="button" class="seg-btn" data-glow="subtle">Subtle</button>
+            <button type="button" class="seg-btn active" data-glow="standard">Standard</button>
+            <button type="button" class="seg-btn" data-glow="vivid">Vivid</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. TOP 120-SECOND PREDICTION CHART (5m History -> +120s Forecast) -->
+      <section class="card glow-card" id="card-pred-120" data-glow-dir="neutral">
+        <div class="card-head">
+          <div>
+            <div class="card-kicker">5M HISTORY &rarr; +120S FORECAST</div>
+            <h2 class="card-title">120-Second Prediction</h2>
+          </div>
+          <div class="pred-meta">
+            <div class="pred-target mono" id="p120-target">--,--.--</div>
+            <div class="pred-sub mono">
+              <span id="p120-delta">+0.00</span>
+              <span class="cert-pill" id="p120-cert">CERT 50%</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="chart-legend">
+          <span><i class="sw cyan"></i>BRTI 1s</span>
+          <span><i class="sw gold dashed"></i>1m MA</span>
+          <span><i class="sw emerald"></i>+120s Path &amp; Band</span>
+          <span><i class="sw amber"></i>:00/:15/:30/:45 ET</span>
+        </div>
+
+        <div class="canvas-wrap" id="wrap-120s">
+          <canvas id="chart-120s" class="chart-canvas" height="228"></canvas>
+          <div class="scrub-hud hidden mono" id="hud-120s"></div>
+        </div>
+
+        <div class="slideback-bar">
+          <span class="sb-lbl mono" id="offset-120s">LIVE</span>
+          <input type="range" id="slider-120s" class="sb-range" min="0" max="1740" value="0" step="1" aria-label="120s chart 30 minute history slide back">
+          <button type="button" class="btn-live-snap" id="live-120s" disabled>LIVE</button>
+        </div>
+      </section>
+
+      <!-- 3. BIG MOVE RADAR BAR + 15-MINUTE COUNTDOWN TIMER -->
+      <section class="card radar-card" id="card-radar">
+        <div class="radar-grid">
+          <button type="button" class="radar-left" id="btn-radar-modal" aria-label="Inspect Big Move Radar Calibration">
+            <div class="radar-head-row">
+              <span class="radar-dot" id="radar-dot"></span>
+              <span class="radar-title">BIG MOVE RADAR</span>
+              <span class="radar-pill" id="radar-status">CALM</span>
+            </div>
+            <div class="radar-msg" id="radar-msg">Balanced L5 depth &amp; normal tick variance</div>
+            <div class="radar-meter-row">
+              <div class="radar-track"><div class="radar-fill" id="radar-bar"></div></div>
+              <span class="mono radar-z" id="radar-z">0.0&sigma;</span>
+            </div>
+          </button>
+
+          <div class="countdown-box" id="countdown-box">
+            <div class="cd-kicker">15M MARK (<span id="countdown-next">--:--</span> ET)</div>
+            <div class="cd-clock mono" id="countdown-time">15:00</div>
+            <div class="cd-track"><div class="cd-fill" id="countdown-bar"></div></div>
+          </div>
+        </div>
+
+        <div class="radar-foot">
+          <span class="strip-label">SENSITIVITY</span>
+          <div class="seg-group compact" id="radar-sens-group">
+            <button type="button" class="seg-btn" data-sens="low">Low (2.4&sigma;)</button>
+            <button type="button" class="seg-btn active" data-sens="med">Med (1.8&sigma;)</button>
+            <button type="button" class="seg-btn" data-sens="high">High (1.3&sigma;)</button>
+          </div>
+          <button type="button" class="btn-ghost-xs" id="btn-radar-inspect">Calibrate</button>
+        </div>
+      </section>
+
+      <!-- 4. 5-SECOND / +15S MICRO-PREDICTION CHART -->
+      <section class="card glow-card" id="card-pred-5" data-glow-dir="neutral">
+        <div class="card-head">
+          <div>
+            <div class="card-kicker">60S TAPE &rarr; +5S / +10S / +15S</div>
+            <h2 class="card-title">5s / +15s Micro-Prediction</h2>
+          </div>
+          <div class="pred-meta">
+            <div class="pred-target mono" id="p5-t15">--,--.--</div>
+            <div class="pred-sub mono">
+              <span class="muted">+5s <b id="p5-t5">--</b></span>
+              <span class="muted">+10s <b id="p5-t10">--</b></span>
+              <span class="cert-pill" id="p5-cert">CERT 50%</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="canvas-wrap" id="wrap-5s">
+          <canvas id="chart-5s" class="chart-canvas" height="205"></canvas>
+          <div class="scrub-hud hidden mono" id="hud-5s"></div>
+        </div>
+
+        <div class="slideback-bar">
+          <span class="sb-lbl mono" id="offset-5s">LIVE</span>
+          <input type="range" id="slider-5s" class="sb-range" min="0" max="1740" value="0" step="1" aria-label="5s chart 30 minute history slide back">
+          <button type="button" class="btn-live-snap" id="live-5s" disabled>LIVE</button>
+        </div>
+
+        <div class="cal-strip">
+          <div class="cal-metrics mono">
+            <div><span class="lbl">HIT RATE</span><strong id="m5-hit">--%</strong></div>
+            <div><span class="lbl">MAE</span><strong id="m5-mae">$--</strong></div>
+            <div><span class="lbl">BIAS</span><strong id="m5-bias">$0.0</strong></div>
+          </div>
+          <div class="cal-actions">
+            <div class="seg-group compact" id="cal-win-group">
+              <button type="button" class="seg-btn active" data-cal="30">30</button>
+              <button type="button" class="seg-btn" data-cal="60">60</button>
+              <button type="button" class="seg-btn" data-cal="120">120</button>
+            </div>
+            <button type="button" class="btn-ghost-xs" id="btn-recal-5s">Recal</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. SELF-LEARNING ENGINE & CARBON 4 PROMPT LAB -->
+      <section class="card" id="card-learning">
+        <div class="card-head">
+          <div>
+            <div class="card-kicker">ADAPTIVE ONLINE CALIBRATION</div>
+            <h2 class="card-title">Self-Learning Engine &amp; Carbon 4 Lab</h2>
+          </div>
+          <label class="switch-wrap" title="Auto-apply learned weights live">
+            <span class="lbl">AUTO-APPLY</span>
+            <input type="checkbox" id="toggle-auto-apply" checked>
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+
+        <div class="learn-grid mono" id="learn-summary">
+          <div class="learn-tile">
+            <div class="lt-name">+15S MICRO</div>
+            <div class="lt-val" id="ls-15-hit">--%</div>
+            <div class="lt-sub">MAE <span id="ls-15-mae">$--</span> &middot; N=<span id="ls-15-n">0</span></div>
+          </div>
+          <div class="learn-tile">
+            <div class="lt-name">+120S MACRO</div>
+            <div class="lt-val" id="ls-120-hit">--%</div>
+            <div class="lt-sub">MAE <span id="ls-120-mae">$--</span> &middot; N=<span id="ls-120-n">0</span></div>
+          </div>
+          <div class="learn-tile">
+            <div class="lt-name">RADAR ALERT</div>
+            <div class="lt-val" id="ls-rad-hit">--%</div>
+            <div class="lt-sub">&lambda;=<span id="ls-shrink">0.85</span> &middot; N=<span id="ls-rad-n">0</span></div>
+          </div>
+        </div>
+
+        <div class="weights-box" id="learn-weights"></div>
+
+        <div class="btn-row">
+          <button type="button" class="btn-accent" id="btn-apply-lock">Apply &amp; Lock Now</button>
+          <button type="button" class="btn-ghost" id="btn-reset-priors">Reset Factory Priors</button>
+          <button type="button" class="btn-indigo" id="btn-prompt-lab">Carbon 4 Prompt</button>
+        </div>
+        <div class="learn-foot mono" id="learn-lock-status">Weights: Adaptive Live (persisted in localStorage)</div>
+      </section>
+
+      <!-- 6. REAL-TIME DELTA & HEDGE RATIO MONITOR -->
+      <section class="card" id="card-hedge">
+        <div class="card-head">
+          <div>
+            <div class="card-kicker">BLACK-SCHOLES &amp; MIN-VARIANCE h*</div>
+            <h2 class="card-title">Real-Time Delta &amp; Hedge Monitor</h2>
+          </div>
+          <span class="pill-xs mono" id="hedge-status-pill">IN BAND</span>
+        </div>
+
+        <div class="hedge-controls">
+          <div class="hc-row">
+            <div class="seg-group" id="hedge-dir-group">
+              <button type="button" class="seg-btn active long" data-dir="LONG">LONG</button>
+              <button type="button" class="seg-btn short" data-dir="SHORT">SHORT</button>
+            </div>
+            <div class="seg-group" id="hedge-inst-group">
+              <button type="button" class="seg-btn active" data-inst="SPOT">SPOT</button>
+              <button type="button" class="seg-btn" data-inst="CALL">CALL &Delta;</button>
+              <button type="button" class="seg-btn" data-inst="PUT">PUT &Delta;</button>
+            </div>
+          </div>
+
+          <div class="opt-params hidden" id="opt-params">
+            <label>Strike ($) <input type="number" id="opt-strike" step="500" value="95000"></label>
+            <label>DTE (d) <input type="number" id="opt-dte" min="0.25" max="365" step="1" value="7"></label>
+            <label>IV (%) <input type="number" id="opt-iv" min="10" max="200" step="1" value="58"></label>
+          </div>
+
+          <div class="hc-row">
+            <div class="seg-group compact" id="hedge-size-group">
+              <button type="button" class="seg-btn" data-size="0.5">0.5</button>
+              <button type="button" class="seg-btn active" data-size="1">1</button>
+              <button type="button" class="seg-btn" data-size="5">5</button>
+              <button type="button" class="seg-btn" data-size="10">10 BTC</button>
+            </div>
+            <div class="seg-group compact" id="hedge-contract-group">
+              <button type="button" class="seg-btn active" data-contract="MBT">MBT 0.1</button>
+              <button type="button" class="seg-btn" data-contract="CME">CME 5</button>
+              <button type="button" class="seg-btn" data-contract="PERP">PERP 1</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="hedge-stats mono">
+          <div><span class="lbl">BS DELTA &Delta;</span><strong id="hedge-bs-delta">+1.000</strong></div>
+          <div><span class="lbl">MIN-VAR h*</span><strong id="hedge-hstar">0.982</strong></div>
+          <div><span class="lbl">OPT / ACTIVE</span><strong id="hedge-qty">-10 / -10</strong></div>
+          <div><span class="lbl">RESIDUAL &Delta;</span><strong id="hedge-res-delta">0.000 BTC</strong></div>
+        </div>
+
+        <div class="res-bar-wrap">
+          <div class="res-bar-head mono">
+            <span>RESIDUAL NET DELTA</span>
+            <span id="hedge-res-pct">0.0% of gross</span>
+          </div>
+          <div class="res-bar-track">
+            <div class="res-tol-zone" id="hedge-tol-zone"></div>
+            <div class="res-center-line"></div>
+            <div class="res-needle" id="hedge-res-needle"></div>
+          </div>
+        </div>
+
+        <div class="spark-wrap">
+          <div class="spark-head mono">
+            <span>ROLLING h* (CYAN) vs RESIDUAL DRIFT (AMBER)</span>
+            <span id="hedge-greeks"></span>
+          </div>
+          <canvas id="chart-hedge-spark" class="spark-canvas" height="62"></canvas>
+        </div>
+
+        <div class="hc-row foot">
+          <div class="seg-group compact" id="hedge-tol-group">
+            <button type="button" class="seg-btn" data-tol="0.05">&plusmn;5%</button>
+            <button type="button" class="seg-btn active" data-tol="0.08">&plusmn;8%</button>
+            <button type="button" class="seg-btn" data-tol="0.15">&plusmn;15%</button>
+          </div>
+          <div class="hedge-btns">
+            <button type="button" class="btn-ghost-xs mono" id="btn-hedge-minus">-1</button>
+            <button type="button" class="btn-ghost-xs mono" id="btn-hedge-plus">+1</button>
+            <button type="button" class="btn-ghost-xs" id="btn-hedge-flat">Flat</button>
+            <button type="button" class="btn-accent-xs" id="btn-hedge-sync">Sync Hedge</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. BRTI 1S INDEX + 15M CARBON 4 PROJECTION CHART -->
+      <section class="card glow-card" id="card-carbon15" data-glow-dir="neutral">
+        <div class="card-head">
+          <div>
+            <div class="card-kicker">BRTI 1S INDEX + CARBON 4 ENGINE</div>
+            <h2 class="card-title">15m Carbon 4 Projection</h2>
+          </div>
+          <div class="seg-group compact" id="c15-tf-group">
+            <button type="button" class="seg-btn" data-tf="30">30s</button>
+            <button type="button" class="seg-btn" data-tf="60">1m</button>
+            <button type="button" class="seg-btn active" data-tf="120">2m</button>
+            <button type="button" class="seg-btn" data-tf="240">4m</button>
+            <button type="button" class="seg-btn" data-tf="300">5m</button>
+          </div>
+        </div>
+
+        <div class="c15-banner mono">
+          <div class="c15-end">
+            <span class="lbl">LIVE NOW</span>
+            <strong class="cyan-txt" id="c15-now">--,--.--</strong>
+          </div>
+          <div class="c15-arrow">&rarr;</div>
+          <div class="c15-end right">
+            <span class="lbl">PREDICTED (T+15M)</span>
+            <strong id="c15-pred">--,--.--</strong>
+            <span class="c15-delta" id="c15-delta">+0.00 (0.00%)</span>
+          </div>
+        </div>
+
+        <div class="c15-waypoints mono">
+          <div><span class="lbl">T+3M WAYPOINT</span><strong id="c15-t3">--,--.--</strong></div>
+          <div><span class="lbl">15M HIGH</span><strong class="up" id="c15-hi">--,--.--</strong></div>
+          <div><span class="lbl">15M LOW</span><strong class="dn" id="c15-lo">--,--.--</strong></div>
+        </div>
+
+        <div class="canvas-wrap" id="wrap-15m">
+          <canvas id="chart-15m" class="chart-canvas" height="224"></canvas>
+          <div class="scrub-hud hidden mono" id="hud-15m"></div>
+        </div>
+      </section>
+
+      <!-- 8. TERMINAL CONTROL BAR -->
+      <section class="card control-bar" id="card-controls">
+        <div class="ctrl-status">
+          <span class="brand-dot" id="ctrl-dot"></span>
+          <div class="mono">
+            <div class="ctrl-main" id="ctrl-stream-status">STREAM CONNECTING</div>
+            <div class="ctrl-sub"><span id="ctrl-latency">-- ms</span> &middot; <span id="ctrl-tps">0.0</span> tick/s &middot; <span id="ctrl-buf">0/1800s</span></div>
+          </div>
+        </div>
+        <div class="ctrl-actions">
+          <button type="button" class="btn-live-toggle active" id="btn-pause">LIVE</button>
+          <button type="button" class="btn-ghost-xs" id="btn-cf-modal">CF Key</button>
+          <button type="button" class="btn-indigo-xs" id="btn-ctrl-prompt">Prompt Lab</button>
+        </div>
+      </section>
+
+      <!-- 9. ROLLING TWAP / SETTLEMENTS ROW -->
+      <section class="twap-row" id="card-twaps" aria-label="Rolling TWAP Settlements">
+        <button type="button" class="card twap-tile" id="tile-twap60" data-twap="twap60">
+          <span class="twap-lbl">BRTI-60S</span>
+          <strong class="twap-val mono" id="val-twap60">--,--.--</strong>
+          <span class="twap-bps mono" id="bps-twap60">0.0 bps</span>
+        </button>
+        <button type="button" class="card twap-tile" id="tile-twapmid" data-twap="mid">
+          <span class="twap-lbl">BRTI-MID</span>
+          <strong class="twap-val mono" id="val-twapmid">--,--.--</strong>
+          <span class="twap-bps mono" id="bps-twapmid">0.0 bps</span>
+        </button>
+        <button type="button" class="card twap-tile" id="tile-twap2m" data-twap="twap120">
+          <span class="twap-lbl">BRTI-2M</span>
+          <strong class="twap-val mono" id="val-twap2m">--,--.--</strong>
+          <span class="twap-bps mono" id="bps-twap2m">0.0 bps</span>
+        </button>
+      </section>
+
+      <!-- 10. VISUAL CUMULATIVE BID/ASK LIQUIDITY DEPTH HEATMAP -->
+      <section class="card" id="card-heatmap">
+        <div class="card-head">
+          <div>
+            <div class="card-kicker">CONSOLIDATED ORDER BOOK LIQUIDITY</div>
+            <h2 class="card-title">Bid/Ask Liquidity Depth Heatmap</h2>
+          </div>
+          <div class="seg-group compact" id="heatmap-mode-group">
+            <button type="button" class="seg-btn active" data-hm="overlay">Depth Overlay</button>
+            <button type="button" class="seg-btn" data-hm="timeprice">Time &times; Price</button>
+          </div>
+        </div>
+
+        <div class="canvas-wrap" id="wrap-heatmap">
+          <canvas id="chart-heatmap" class="chart-canvas" height="196"></canvas>
+        </div>
+
+        <div class="inspect-strip mono" id="heatmap-inspect">
+          Tap or drag across heatmap to inspect resting BTC liquidity &amp; wall distance
+        </div>
+      </section>
+
+      <!-- 11. AGGREGATED 10-LEVEL BID DEPTH CHART -->
+      <section class="card" id="card-bid-depth">
+        <div class="card-head">
+          <div>
+            <div class="card-kicker">AGGREGATED MULTI-VENUE SUPPORT</div>
+            <h2 class="card-title">10-Level Bid Depth</h2>
+  
