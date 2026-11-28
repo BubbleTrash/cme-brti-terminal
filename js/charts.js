@@ -158,20 +158,33 @@ export function renderPredictionChart(canvas, hudEl, {
   history, windowSec, offsetSec, forecast, show1mMA = false, waypoints = null, scrubPos = null
 }) {
   const { ctx, w, h } = setupCanvas(canvas);
-  const plotL = 8, plotR = w - 66, plotT = 14, plotB = h - 24;
+  const plotL = 8, plotR = w - 66, plotT = 18, plotB = h - 24;
   if (!history.length) return;
 
   const endIdx = Math.max(0, history.length - 1 - offsetSec);
-  const startIdx = Math.max(0, endIdx - windowSec + 1);
-  const histSlice = history.slice(startIdx, endIdx + 1);
-  if (histSlice.length < 2) return;
+  const anchorTick = history[endIdx];
+  const anchorTs = anchorTick.ts;
+  const winStartTs = anchorTs - windowSec * 1000;
+
+  // Strict wall-clock windowing (prevents tab-sleep gaps from squishing the forecast)
+  const histSlice = [];
+  for (let i = endIdx; i >= 0; i--) {
+    if (history[i].ts < winStartTs) break;
+    histSlice.push(history[i]);
+  }
+  histSlice.reverse();
+  if (!histSlice.length) histSlice.push(anchorTick);
 
   const isLive = offsetSec === 0;
   const fPts = isLive && forecast?.points ? forecast.points : [];
-  const lastHist = histSlice[histSlice.length - 1];
-  const minTs = histSlice[0].ts;
-  const maxTs = fPts.length ? fPts[fPts.length - 1].ts : lastHist.ts;
-  const spanTs = Math.max(maxTs - minTs, 1000);
+  const fMaxTs = fPts.length ? fPts[fPts.length - 1].ts : anchorTs;
+  const splitX = isLive && fPts.length ? plotL + (plotR - plotL) * 0.64 : plotR;
+  const hSpan = Math.max(windowSec * 1000, 1000);
+  const fSpan = Math.max(fMaxTs - anchorTs, 1000);
+
+  const xOfTs = (ts) => ts <= anchorTs
+    ? plotL + ((ts - winStartTs) / hSpan) * (splitX - plotL)
+    : splitX + ((ts - anchorTs) / fSpan) * (plotR - splitX);
 
   let minP = Infinity, maxP = -Infinity;
   for (const t of histSlice) {
@@ -179,76 +192,82 @@ export function renderPredictionChart(canvas, hudEl, {
     if (show1mMA && t.twap60) { if (t.twap60 < minP) minP = t.twap60; if (t.twap60 > maxP) maxP = t.twap60; }
   }
   for (const p of fPts) { if (p.lower < minP) minP = p.lower; if (p.upper > maxP) maxP = p.upper; }
-  const pad = Math.max((maxP - minP) * 0.14, lastHist.brti * 0.00018);
+  const pad = Math.max((maxP - minP) * 0.14, anchorTick.brti * 0.00018);
   minP -= pad; maxP += pad;
-
-  const xOfTs = (ts) => plotL + ((ts - minTs) / spanTs) * (plotR - plotL);
   const yOfP = (p) => plotT + ((maxP - p) / (maxP - minP)) * (plotB - plotT);
 
   drawYAxis(ctx, minP, maxP, plotL, plotR, plotT, plotB);
-  const nowX = xOfTs(lastHist.ts);
   if (isLive && fPts.length) {
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.04)';
-    ctx.fillRect(nowX, plotT, plotR - nowX, plotB - plotT);
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.045)';
+    ctx.fillRect(splitX, plotT, plotR - splitX, plotB - plotT);
   }
-  drawQuarterMarkers(ctx, minTs, maxTs, xOfTs, plotL, plotR, plotT, plotB);
+  drawQuarterMarkers(ctx, winStartTs, fMaxTs, xOfTs, plotL, plotR, plotT, plotB);
 
-  if (show1mMA) {
+  if (show1mMA && histSlice.length > 1) {
     ctx.save(); ctx.setLineDash([4, 3]); ctx.strokeStyle = 'rgba(245, 158, 11, 0.85)'; ctx.lineWidth = 1.4;
     ctx.beginPath();
-    histSlice.forEach((t, i) => { const x = xOfTs(t.ts), y = yOfP(t.twap60 || t.brti); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+    histSlice.forEach((t, i) => {
+      const x = xOfTs(t.ts), y = yOfP(t.twap60 || t.brti);
+      if (i === 0 || (t.ts - histSlice[i - 1].ts > 8000)) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
     ctx.stroke(); ctx.restore();
   }
 
+  // Dedicated 36% Forecast Zone with cleanly spaced waypoints
   if (isLive && fPts.length) {
     const strokeCol = forecast.direction === 'up' ? '#10B981' : forecast.direction === 'down' ? '#F43F5E' : '#38BDF8';
     const fillCol = forecast.direction === 'up' ? 'rgba(16,185,129,0.14)' : forecast.direction === 'down' ? 'rgba(244,63,94,0.14)' : 'rgba(56,189,248,0.14)';
-    ctx.beginPath(); ctx.moveTo(nowX, yOfP(lastHist.brti));
+    ctx.beginPath(); ctx.moveTo(splitX, yOfP(anchorTick.brti));
     for (const p of fPts) ctx.lineTo(xOfTs(p.ts), yOfP(p.upper));
     for (let i = fPts.length - 1; i >= 0; i--) ctx.lineTo(xOfTs(fPts[i].ts), yOfP(fPts[i].lower));
     ctx.closePath(); ctx.fillStyle = fillCol; ctx.fill();
 
     ctx.strokeStyle = strokeCol; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(nowX, yOfP(lastHist.brti));
+    ctx.beginPath(); ctx.moveTo(splitX, yOfP(anchorTick.brti));
     for (const p of fPts) ctx.lineTo(xOfTs(p.ts), yOfP(p.value));
     ctx.stroke();
 
     if (waypoints) {
       ctx.font = '700 9px "SF Mono", ui-monospace, monospace'; ctx.textAlign = 'center';
-      for (const sec of waypoints) {
+      waypoints.forEach((sec, wi) => {
         const pt = fPts.find((p) => p.dt === sec);
-        if (!pt) continue;
+        if (!pt) return;
         const wx = xOfTs(pt.ts), wy = yOfP(pt.value);
         ctx.fillStyle = strokeCol; ctx.beginPath(); ctx.arc(wx, wy, 3, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#E6EDF7'; ctx.fillText(`+${sec}s`, wx, wy - 8);
-      }
+        ctx.fillStyle = '#E6EDF7';
+        ctx.fillText(`+${sec}s`, Math.min(plotR - 14, wx), wi % 2 === 0 ? wy - 9 : wy + 14);
+      });
     }
   }
 
-  const grad = ctx.createLinearGradient(0, plotT, 0, plotB);
-  grad.addColorStop(0, 'rgba(56, 189, 248, 0.22)'); grad.addColorStop(1, 'rgba(56, 189, 248, 0.0)');
-  ctx.beginPath();
-  histSlice.forEach((t, i) => { const x = xOfTs(t.ts), y = yOfP(t.brti); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
-  ctx.strokeStyle = '#38BDF8'; ctx.lineWidth = 2; ctx.stroke();
-  ctx.lineTo(nowX, plotB); ctx.lineTo(xOfTs(histSlice[0].ts), plotB); ctx.closePath(); ctx.fillStyle = grad; ctx.fill();
+  // Historical BRTI line (breaks cleanly across any >8s gap)
+  if (histSlice.length > 1) {
+    ctx.beginPath();
+    histSlice.forEach((t, i) => {
+      const x = xOfTs(t.ts), y = yOfP(t.brti);
+      if (i === 0 || (t.ts - histSlice[i - 1].ts > 8000)) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = '#38BDF8'; ctx.lineWidth = 2; ctx.stroke();
+  }
 
-  const lastY = yOfP(lastHist.brti);
-  ctx.save(); ctx.setLineDash([2, 3]); ctx.strokeStyle = isLive ? 'rgba(56,189,248,0.6)' : 'rgba(245,158,11,0.65)';
-  ctx.beginPath(); ctx.moveTo(nowX, plotT); ctx.lineTo(nowX, plotB); ctx.stroke(); ctx.restore();
-  ctx.fillStyle = isLive ? '#38BDF8' : '#F59E0B'; ctx.beginPath(); ctx.arc(nowX, lastY, 4, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#F0F9FF'; ctx.beginPath(); ctx.arc(nowX, lastY, 1.8, 0, Math.PI * 2); ctx.fill();
+  const lastY = yOfP(anchorTick.brti);
+  ctx.save(); ctx.setLineDash([2, 3]); ctx.strokeStyle = isLive ? 'rgba(56,189,248,0.65)' : 'rgba(245,158,11,0.65)';
+  ctx.beginPath(); ctx.moveTo(splitX, plotT); ctx.lineTo(splitX, plotB); ctx.stroke(); ctx.restore();
+  ctx.fillStyle = isLive ? '#38BDF8' : '#F59E0B'; ctx.beginPath(); ctx.arc(splitX, lastY, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#F0F9FF'; ctx.beginPath(); ctx.arc(splitX, lastY, 1.8, 0, Math.PI * 2); ctx.fill();
 
   ctx.font = '800 9px "SF Mono", ui-monospace, monospace'; ctx.fillStyle = isLive ? '#38BDF8' : '#FBBF24'; ctx.textAlign = 'center';
-  ctx.fillText(isLive ? 'NOW' : `-${Math.floor(offsetSec / 60)}m${String(offsetSec % 60).padStart(2, '0')}s`, Math.min(plotR - 18, Math.max(plotL + 22, nowX)), plotT + 6);
+  ctx.fillText(isLive ? 'NOW' : `-${Math.floor(offsetSec / 60)}m${String(offsetSec % 60).padStart(2, '0')}s`, Math.min(plotR - 18, Math.max(plotL + 22, splitX)), 9);
 
   if (scrubPos && scrubPos.x >= plotL && scrubPos.x <= plotR) {
-    const targetTs = minTs + ((scrubPos.x - plotL) / (plotR - plotL)) * spanTs;
     let ptInfo = null;
-    if (targetTs <= lastHist.ts || !fPts.length) {
+    if (scrubPos.x <= splitX || !fPts.length) {
+      const targetTs = winStartTs + ((scrubPos.x - plotL) / Math.max(splitX - plotL, 1)) * hSpan;
       let best = histSlice[0], bd = Infinity;
       for (const t of histSlice) { const d = Math.abs(t.ts - targetTs); if (d < bd) { bd = d; best = t; } }
       ptInfo = { x: xOfTs(best.ts), y: yOfP(best.brti), html: `<b>${fmtNYSec(best.ts)} ET</b> (HIST)<br>BRTI ${fmtUsd(best.brti)}${show1mMA && best.twap60 ? ` &middot; 1m MA ${fmtUsd(best.twap60)}` : ''}` };
     } else {
+      const targetTs = anchorTs + ((scrubPos.x - splitX) / Math.max(plotR - splitX, 1)) * fSpan;
       let best = fPts[0], bd = Infinity;
       for (const p of fPts) { const d = Math.abs(p.ts - targetTs); if (d < bd) { bd = d; best = p; } }
       ptInfo = { x: xOfTs(best.ts), y: yOfP(best.value), html: `<b>${fmtNYSec(best.ts)} ET</b> (+${best.dt}s)<br>Pred ${fmtUsd(best.value)}<br>Band ${fmtUsd(best.lower, 0)}&ndash;${fmtUsd(best.upper, 0)}` };
@@ -259,7 +278,6 @@ export function renderPredictionChart(canvas, hudEl, {
     if (hudEl) { hudEl.innerHTML = ptInfo.html; hudEl.classList.remove('hidden'); }
   } else if (hudEl) hudEl.classList.add('hidden');
 }
-
 // 2. BRTI 1s Index + 15m Carbon 4 Projection Chart
 export function renderCarbon15mChart(canvas, hudEl, { history, tfSec, pred15m, scrubPos = null }) {
   const { ctx, w, h } = setupCanvas(canvas);
